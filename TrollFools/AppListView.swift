@@ -6,7 +6,6 @@
 //
 
 import CocoaLumberjackSwift
-import OrderedCollections
 import SwiftUI
 import SwiftUIIntrospect
 
@@ -17,10 +16,8 @@ struct AppListView: View {
 
     @StateObject var searchViewModel = AppListSearchModel()
     @EnvironmentObject var appList: AppListModel
-    @Environment(\.verticalSizeClass) var verticalSizeClass
 
     @State var selectorOpenedURL: URLIdentifiable? = nil
-    @State var selectedIndex: String? = nil
 
     @State var isWarningPresented = false
     @State var temporaryOpenedURL: URLIdentifiable? = nil
@@ -98,7 +95,7 @@ struct AppListView: View {
 
     var content: some View {
         styledNavigationView
-            .animation(.easeOut, value: appList.activeScopeApps.keys)
+            .animation(.easeOut, value: appList.activeScopeApps.map(\.bid))
             .sheet(item: $selectorOpenedURL) { urlWrapper in
                 AppListView()
                     .environmentObject(AppListModel(selectorURL: urlWrapper.url))
@@ -150,24 +147,7 @@ struct AppListView: View {
 
     var navigationView: some View {
         NavigationView {
-            ScrollViewReader { reader in
-                ZStack {
-                    refreshableListView
-
-                    if verticalSizeClass == .regular && appList.activeScopeApps.keys.count > 1 {
-                        IndexableScroller(
-                            indexes: appList.activeScopeApps.keys.elements,
-                            currentIndex: $selectedIndex
-                        )
-                        .accessibilityHidden(true)
-                    }
-                }
-                .onChange(of: selectedIndex) { index in
-                    if let index {
-                        reader.scrollTo("AppSection-\(index)", anchor: .center)
-                    }
-                }
-            }
+            refreshableListView
 
             // Detail view shown when nothing has been selected
             if !appList.isSelectorMode {
@@ -254,7 +234,7 @@ struct AppListView: View {
             appList.unsupportedCount,
             shouldShowAdvertisement
         ))
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
         .navigationTitle(appList.isSelectorMode ?
             NSLocalizedString("Select Application to Inject", comment: "") :
             NSLocalizedString("TrollFools", comment: "")
@@ -354,43 +334,39 @@ struct AppListView: View {
         }
     }
 
+    @ViewBuilder
     var appSections: some View {
-        ForEach(appList.activeScopeApps.isEmpty ? ["_"] : Array(appList.activeScopeApps.keys), id: \.self) { sectionKey in
-            appSection(forKey: sectionKey)
-        }
-    }
-
-    func appSection(forKey sectionKey: String) -> some View {
         Section {
-            ForEach(appList.activeScopeApps[sectionKey] ?? [], id: \.bid) { app in
-                NavigationLink {
-                    if appList.isSelectorMode, let selectorURL = appList.selectorURL {
-                        InjectView(app, urlList: [selectorURL])
-                    } else {
-                        OptionView(app)
-                    }
-                } label: {
-                    if #available(iOS 16, *) {
-                        AppListCell(app: app)
-                    } else {
-                        AppListCell(app: app)
-                            .padding(.vertical, 4)
+            if appList.activeScopeApps.isEmpty {
+                HStack {
+                    paddedHeaderFooterText(NSLocalizedString("No Applications", comment: ""))
+                        .textCase(.none)
+                    Spacer()
+                }
+            } else {
+                ForEach(appList.activeScopeApps, id: \.bid) { app in
+                    NavigationLink {
+                        if appList.isSelectorMode, let selectorURL = appList.selectorURL {
+                            InjectView(app, urlList: [selectorURL])
+                        } else {
+                            OptionView(app)
+                        }
+                    } label: {
+                        if #available(iOS 16, *) {
+                            AppListCell(app: app)
+                        } else {
+                            AppListCell(app: app)
+                                .padding(.vertical, 4)
+                        }
                     }
                 }
-            }
-        } header: {
-            if sectionKey == "_" {
-                paddedHeaderFooterText(NSLocalizedString("No Applications", comment: ""))
-                    .textCase(.none)
-            } else {
-                paddedHeaderFooterText(sectionKey == selectedIndex ? "→ \(sectionKey)" : sectionKey)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             }
         } footer: {
-            if (sectionKey == "_" || sectionKey == appList.activeScopeApps.keys.last) && !appList.isSelectorMode && !appList.filter.isSearching {
+            if !appList.isSelectorMode && !appList.filter.isSearching {
                 footer
             }
         }
-        .id("AppSection-\(sectionKey)")
     }
 
     @available(iOS 15.0, *)
@@ -428,14 +404,14 @@ struct AppListView: View {
     var footer: some View {
         if #available(iOS 16, *) {
             footerContent
-                .padding(.vertical, 16)
+                .padding(.vertical, 8)
         } else if #available(iOS 15, *) {
             footerContent
-                .padding(.top, 10)
-                .padding(.bottom, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
         } else {
             footerContent
-                .padding(.all, 16)
+                .padding(.all, 8)
         }
     }
 
