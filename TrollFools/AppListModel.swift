@@ -7,7 +7,6 @@
 
 import notify
 import Combine
-import OrderedCollections
 import SwiftUI
 
 final class AppListModel: ObservableObject {
@@ -53,7 +52,7 @@ final class AppListModel: ObservableObject {
 
     @Published var filter = FilterOptions()
     @Published var activeScope: Scope = .all
-    @Published var activeScopeApps: OrderedDictionary<String, [App]> = [:]
+    @Published var activeScopeApps: [App] = []
 
     @Published var unsupportedCount: Int = 0
 
@@ -136,13 +135,13 @@ final class AppListModel: ObservableObject {
 
         switch activeScope {
         case .all:
-            activeScopeApps = Self.groupedAppList(filteredApplications)
+            activeScopeApps = Self.sortedAppList(filteredApplications)
         case .user:
-            activeScopeApps = Self.groupedAppList(filteredApplications.filter { $0.isUser })
+            activeScopeApps = Self.sortedAppList(filteredApplications.filter { $0.isUser })
         case .troll:
-            activeScopeApps = Self.groupedAppList(filteredApplications.filter { $0.isFromTroll })
+            activeScopeApps = Self.sortedAppList(filteredApplications.filter { $0.isFromTroll })
         case .system:
-            activeScopeApps = Self.groupedAppList(filteredApplications.filter { $0.isFromApple })
+            activeScopeApps = Self.sortedAppList(filteredApplications.filter { $0.isFromApple })
         }
     }
 
@@ -219,47 +218,14 @@ extension AppListModel {
 }
 
 extension AppListModel {
-    static let allowedCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#"
-    private static let allowedCharacterSet = CharacterSet(charactersIn: allowedCharacters)
-
-    private static func groupedAppList(_ apps: [App]) -> OrderedDictionary<String, [App]> {
-        var groupedApps = OrderedDictionary<String, [App]>()
-
-        for app in apps {
-            var key = app.name
-                .trimmingCharacters(in: .controlCharacters)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .applyingTransform(.stripCombiningMarks, reverse: false)?
-                .applyingTransform(.toLatin, reverse: false)?
-                .applyingTransform(.stripDiacritics, reverse: false)?
-                .prefix(1).uppercased() ?? "#"
-
-            if let scalar = UnicodeScalar(key) {
-                if !allowedCharacterSet.contains(scalar) {
-                    key = "#"
-                }
-            } else {
-                key = "#"
+    private static func sortedAppList(_ apps: [App]) -> [App] {
+        apps.sorted { lhs, rhs in
+            let lhsPatched = lhs.isInjected || lhs.hasPersistedAssets
+            let rhsPatched = rhs.isInjected || rhs.hasPersistedAssets
+            if lhsPatched != rhsPatched {
+                return lhsPatched
             }
-
-            if groupedApps[key] == nil {
-                groupedApps[key] = []
-            }
-
-            groupedApps[key]?.append(app)
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
-
-        groupedApps.sort { app1, app2 in
-            if let c1 = app1.key.first,
-               let c2 = app2.key.first,
-               let idx1 = allowedCharacters.firstIndex(of: c1),
-               let idx2 = allowedCharacters.firstIndex(of: c2)
-            {
-                return idx1 < idx2
-            }
-            return app1.key < app2.key
-        }
-
-        return groupedApps
     }
 }
